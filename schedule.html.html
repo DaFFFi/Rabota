@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Расписание и зарплата</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    background: linear-gradient(135deg, #1e293b, #0f172a);
+    color: #e2e8f0;
+    min-height: 100vh;
+    padding: 16px;
+  }
+  .app { max-width: 1100px; margin: 0 auto; }
+  h1 {
+    text-align: center; font-size: 1.6rem; margin-bottom: 20px;
+    background: linear-gradient(90deg, #38bdf8, #a78bfa);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .panel {
+    background: #1e293b; border: 1px solid #334155;
+    border-radius: 14px; padding: 16px; margin-bottom: 16px;
+    box-shadow: 0 8px 24px rgba(0,0,0,.35);
+  }
+  .panel h2 { font-size: 1rem; margin-bottom: 12px; color: #94a3b8; text-transform: uppercase; letter-spacing: .5px; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+  label { display: flex; flex-direction: column; gap: 4px; font-size: .8rem; color: #94a3b8; }
+  input, select, button { font-family: inherit; font-size: .9rem; }
+  input, select {
+    background: #0f172a; border: 1px solid #334155; color: #e2e8f0;
+    padding: 8px 10px; border-radius: 8px; outline: none;
+  }
+  input:focus, select:focus { border-color: #38bdf8; }
+  button {
+    background: linear-gradient(90deg, #38bdf8, #6366f1);
+    border: none; color: #fff; padding: 9px 16px;
+    border-radius: 8px; cursor: pointer; font-weight: 600;
+    transition: transform .1s, opacity .2s;
+  }
+  button:hover { opacity: .9; }
+  button:active { transform: scale(.97); }
+  button.ghost { background: #334155; }
+  button.danger { background: #ef4444; }
+  table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+  th, td { padding: 8px; text-align: left; border-bottom: 1px solid #334155; }
+  th { color: #94a3b8; font-weight: 600; font-size: .75rem; text-transform: uppercase; }
+  td .del { background: none; color: #ef4444; padding: 4px 8px; font-size: .8rem; }
+  .empty { color: #64748b; text-align: center; padding: 20px; font-size: .85rem; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+  .stat {
+    background: #0f172a; border: 1px solid #334155; border-radius: 10px;
+    padding: 12px; text-align: center;
+  }
+  .stat .val { font-size: 1.4rem; font-weight: 700; color: #38bdf8; }
+  .stat .val.green { color: #4ade80; }
+  .stat .lbl { font-size: .75rem; color: #94a3b8; margin-top: 2px; }
+  .table-wrap { overflow-x: auto; }
+  @media (max-width: 600px) {
+    h1 { font-size: 1.2rem; }
+    th, td { padding: 6px; font-size: .78rem; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <h1>📅 Расписание работы и счёт зарплаты</h1>
+
+  <!-- Настройки -->
+  <div class="panel">
+    <h2>Настройки</h2>
+    <div class="row">
+      <label>Количество изготовленной продукции (шт)
+        <input type="number" id="qtyDefault" value="0" min="0" step="1">
+      </label>
+      <label>Сумма за смену (₽)
+        <input type="number" id="shiftPay" value="0" min="0" step="50">
+      </label>
+    </div>
+  </div>
+
+  <!-- Добавление смены -->
+  <div class="panel">
+    <h2>Добавить смену</h2>
+    <div class="row">
+      <label>Дата
+        <input type="date" id="date">
+      </label>
+      <label>Начало
+        <input type="time" id="start" value="09:00">
+      </label>
+      <label>Конец
+        <input type="time" id="end" value="18:00">
+      </label>
+      <label>Нужно сделать (шт)
+        <input type="number" id="qtyPlan" value="0" min="0" step="1">
+      </label>
+      <label>Сдано по факту (шт)
+        <input type="number" id="qtyFact" value="0" min="0" step="1">
+      </label>
+      <label>Комментарий
+        <input type="text" id="note" placeholder="напр. смена №1" maxlength="40">
+      </label>
+      <button id="addBtn">Добавить</button>
+    </div>
+  </div>
+
+  <!-- Итоги -->
+  <div class="panel">
+    <h2>Итого</h2>
+    <div class="stats">
+      <div class="stat"><div class="val" id="totalShifts">0</div><div class="lbl">Смен</div></div>
+      <div class="stat"><div class="val" id="totalPlan">0</div><div class="lbl">Нужно сделать</div></div>
+      <div class="stat"><div class="val" id="totalFact">0</div><div class="lbl">Сдано по факту</div></div>
+      <div class="stat"><div class="val" id="totalHours">0</div><div class="lbl">Часов</div></div>
+      <div class="stat"><div class="val green" id="totalPay">0 ₽</div><div class="lbl">Зарплата</div></div>
+    </div>
+  </div>
+
+  <!-- Таблица смен -->
+  <div class="panel">
+    <h2>Смены</h2>
+    <div class="table-wrap">
+      <table id="table">
+        <thead>
+          <tr>
+            <th>Дата</th>
+            <th>Время</th>
+            <th>Часы</th>
+            <th>Нужно сделать</th>
+            <th>Сдано по факту</th>
+            <th>За смену</th>
+            <th>Оплата</th>
+            <th>Комментарий</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+    <div style="margin-top:12px; display:flex; gap:8px; justify-content:flex-end;">
+      <button class="ghost" id="exportBtn">Экспорт CSV</button>
+      <button class="danger" id="clearBtn">Очистить всё</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const STORAGE_KEY = 'workScheduleData_v4';
+
+let shifts = load();
+
+function load() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch (e) {}
+  return [];
+}
+
+function save() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(shifts));
+}
+
+function getSettings() {
+  return {
+    qtyDefault: parseFloat(document.getElementById('qtyDefault').value) || 0,
+    shiftPay: parseFloat(document.getElementById('shiftPay').value) || 0,
+  };
+}
+
+function parseTime(str) {
+  const [h, m] = str.split(':').map(Number);
+  return h * 60 + m;
+}
+
+function computeShift(shift, settings) {
+  const startMin = parseTime(shift.start);
+  let endMin = parseTime(shift.end);
+  if (endMin <= startMin) endMin += 1440;
+  const durationMin = endMin - startMin;
+  const hours = durationMin / 60;
+
+  const plan = (shift.qtyPlan === undefined || shift.qtyPlan === null || shift.qtyPlan === 0)
+    ? settings.qtyDefault
+    : shift.qtyPlan;
+
+  const fact = (shift.qtyFact === undefined || shift.qtyFact === null || shift.qtyFact === 0)
+    ? plan
+    : shift.qtyFact;
+
+  const pay = settings.shiftPay;
+
+  return { hours, plan, fact, shiftPay: settings.shiftPay, pay };
+}
+
+function formatMoney(n) {
+  return n.toLocaleString('ru-RU', { maximumFractionDigits: 0 }) + ' ₽';
+}
+
+function formatDate(iso) {
+  const [y, m, d] = iso.split('-');
+  return `${d}.${m}.${y}`;
+}
+
+function render() {
+  const settings = getSettings();
+  const tbody = document.getElementById('tbody');
+  tbody.innerHTML = '';
+
+  const sorted = [...shifts].sort((a, b) => a.date.localeCompare(b.date));
+
+  let totalHours = 0, totalPlan = 0, totalFact = 0, totalPay = 0;
+
+  if (sorted.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="9" class="empty">Смен пока нет. Добавьте первую!</td></tr>';
+  } else {
+    sorted.forEach(s => {
+      const calc = computeShift(s, settings);
+      totalHours += calc.hours;
+      totalPlan += calc.plan;
+      totalFact += calc.fact;
+      totalPay += calc.pay;
+
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td>${formatDate(s.date)}</td>
+        <td>${s.start}–${s.end}</td>
+        <td>${calc.hours.toFixed(2)} ч</td>
+        <td>${calc.plan}</td>
+        <td>${calc.fact}</td>
+        <td>${formatMoney(calc.shiftPay)}</td>
+        <td><b>${formatMoney(calc.pay)}</b></td>
+        <td>${escapeHtml(s.note || '')}</td>
+        <td><button class="del" data-id="${s.id}">✕</button></td>
+      `;
+      tbody.appendChild(tr);
+    });
+  }
+
+  document.getElementById('totalShifts').textContent = sorted.length;
+  document.getElementById('totalPlan').textContent = totalPlan;
+  document.getElementById('totalFact').textContent = totalFact;
+  document.getElementById('totalHours').textContent = totalHours.toFixed(1);
+  document.getElementById('totalPay').textContent = formatMoney(totalPay);
+
+  tbody.querySelectorAll('.del').forEach(btn => {
+    btn.addEventListener('click', () => {
+      shifts = shifts.filter(s => s.id !== btn.dataset.id);
+      save();
+      render();
+    });
+  });
+}
+
+function escapeHtml(str) {
+  return str.replace(/[&<>"']/g, c => ({
+    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+  }[c]));
+}
+
+document.getElementById('addBtn').addEventListener('click', () => {
+  const date = document.getElementById('date').value;
+  const start = document.getElementById('start').value;
+  const end = document.getElementById('end').value;
+
+  if (!date || !start || !end) {
+    alert('Заполните дату, начало и конец смены');
+    return;
+  }
+  if (start === end) {
+    alert('Начало и конец не могут совпадать');
+    return;
+  }
+
+  const planInput = parseFloat(document.getElementById('qtyPlan').value) || 0;
+  const factInput = parseFloat(document.getElementById('qtyFact').value) || 0;
+  const settings = getSettings();
+
+  const plan = planInput > 0 ? planInput : settings.qtyDefault;
+  const fact = factInput > 0 ? factInput : plan;
+
+  shifts.push({
+    id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+    date,
+    start,
+    end,
+    qtyPlan: plan,
+    qtyFact: fact,
+    note: document.getElementById('note').value.trim()
+  });
+  save();
+  render();
+
+  document.getElementById('note').value = '';
+  document.getElementById('qtyPlan').value = 0;
+  document.getElementById('qtyFact').value = 0;
+});
+
+['qtyDefault','shiftPay'].forEach(id => {
+  document.getElementById(id).addEventListener('input', render);
+});
+
+document.getElementById('clearBtn').addEventListener('click', () => {
+  if (shifts.length === 0) return;
+  if (confirm('Удалить все смены?')) {
+    shifts = [];
+    save();
+    render();
+  }
+});
+
+document.getElementById('exportBtn').addEventListener('click', () => {
+  if (shifts.length === 0) { alert('Нет данных для экспорта'); return; }
+  const settings = getSettings();
+  const sorted = [...shifts].sort((a, b) => a.date.localeCompare(b.date));
+
+  let csv = 'Дата;Начало;Конец;Часы;Нужно сделать;Сдано по факту;За смену;Оплата;Комментарий\n';
+  sorted.forEach(s => {
+    const c = computeShift(s, settings);
+    csv += `${s.date};${s.start};${s.end};${c.hours.toFixed(2)};${c.plan};${c.fact};${c.shiftPay.toFixed(2)};${c.pay.toFixed(2)};${(s.note || '').replace(/;/g, ',')}\n`;
+  });
+
+  const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `зарплата_${new Date().toISOString().slice(0,10)}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+});
+
+document.getElementById('date').value = new Date().toISOString().slice(0, 10);
+
+render();
+</script>
+</body>
+</html>
